@@ -1,0 +1,53 @@
+ieso:
+
+  demand:
+    name: "Hourly Ontario Demand"
+    format: "csv"
+    frequency: "hourly"
+    start_year: 2018
+    end_year: 2026
+    raw_path: "data/raw/ieso/demand"
+
+  generation:
+    name: "Generator Output by Fuel Type"
+    format: "xml"
+    frequency: "hourly"
+    start_year: 2018
+    end_year: 2026
+    raw_path: "data/raw/ieso/generation"
+
+  interties:
+    name: "Intertie Schedule and Flow"
+    frequency: "hourly"
+    start_year: 2018
+    end_year: 2026
+    raw_path: "data/raw/ieso/interties"
+
+  day_ahead_price:
+    name: "Day-Ahead Ontario Zonal Price"
+    format: "xml"
+    frequency: "hourly"
+    start_date: "2025-05-03"
+    raw_path: "data/raw/ieso/da_price"
+
+  realtime_price:
+    name: "Real-Time Ontario Zonal Price"
+    format: "xml"
+    frequency: "5min"
+    aggregate_to: "hourly"
+    start_date: "2025-05-03"
+    raw_path: "data/raw/ieso/rt_price"
+
+weather:
+
+  observed:
+    provider: "Environment and Climate Change Canada"
+    frequency: "hourly"
+    start_year: 2018
+    end_year: 2026
+    raw_path: "data/raw/weather/observed"
+
+  forecast:
+    provider: null
+    frequency: "hourly"
+    raw_path: "data/raw/weather/forecast"
