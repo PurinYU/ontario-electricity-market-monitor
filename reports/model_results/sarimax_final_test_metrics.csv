@@ -1,0 +1,2 @@
+model,split,n,mae_mw,rmse_mw,mape_pct,mae_skill_vs_naive24_pct,rmse_skill_vs_naive24_pct,fit_seconds,converged
+"SARIMAX(1,0,1)x(1,0,0,24)",test,8732,683.0063623280739,881.6093752876607,4.017481913836412,10.036042896723671,14.539610770874297,273.979503199982,True

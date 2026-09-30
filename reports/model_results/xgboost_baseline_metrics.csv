@@ -1,0 +1,2 @@
+model,split,n,mae_mw,rmse_mw,mape_pct,mae_skill_vs_naive24_pct,rmse_skill_vs_naive24_pct
+XGBoost-Baseline,validation,8784,465.986238740181,613.5823872173326,2.8679164678179476,37.96775309635503,40.382589660189225

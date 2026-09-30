@@ -1,0 +1,7 @@
+x,y,n,spearman_r
+forecast_deviation_mw,lfda_cad_per_mwh,5805,-0.01160194046049682
+forecast_deviation_mw,absolute_lfda_cad_per_mwh,5805,0.10815096929446051
+forecast_deviation_mw,generation_gas_mwh,5829,0.2960247400786022
+forecast_deviation_mw,gas_share_core_pct,5829,0.22959014360941896
+forecast_deviation_mw,actual_net_import_mw,5829,0.1885703541252246
+forecast_deviation_mw,actual_minus_scheduled_net_import_mw,5829,-0.08905257247182755

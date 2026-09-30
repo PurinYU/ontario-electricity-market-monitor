@@ -1,93 +1,646 @@
 # Ontario Electricity Market Monitor
 
+### Weather-Aware Electricity Demand Forecasting and Operational Monitoring for Ontario
 
+An end-to-end data science project that combines Ontario electricity demand forecasting with market-condition monitoring.
 
-## Getting started
+The project starts with a day-ahead demand forecast, then asks a more operational question:
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+> **When the forecast is wrong, what kind of system conditions are occurring at the same time — and how can those insights support monitoring?**
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+The pipeline integrates Ontario demand, observed weather, generation by fuel, intertie flows, and Load Forecast Deviation Adjustment (LFDA) data into a reproducible analytical workflow.
 
-## Add your files
+---
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Project Overview
 
+The project addresses four questions:
+
+1. **Can Ontario hourly electricity demand be forecast accurately one day ahead?**
+2. **Under what conditions does the forecast become less reliable?**
+3. **Does forecast error itself explain market outcomes?**
+4. **How can those insights be turned into an operational monitoring framework?**
+
+The final workflow is:
+
+```text
+IESO Demand + ECCC Weather
+          ↓
+Feature Engineering
+          ↓
+Day-Ahead Demand Forecast
+          ↓
+Forecast Deviation
+          ↓
+Market Context
+Generation + LFDA + Intertie Flows
+          ↓
+Conditioned Market Analysis
+          ↓
+Transparent Operational Monitor
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/April.Wu/ontario-electricity-market-monitor.git
-git branch -M main
-git push -uf origin main
+
+---
+
+# Key Findings
+
+## 1. Weather-aware XGBoost produced the strongest held-out forecast
+
+The final models were evaluated on a held-out 2025 test set that was not used for model specification or tuning.
+
+| Model | 2025 MAE | 2025 RMSE | 2025 MAPE |
+|---|---:|---:|---:|
+| Naive-24h | 759 MW | 1,032 MW | 4.58% |
+| SARIMAX | 683 MW | 882 MW | 4.02% |
+| **XGBoost** | **551 MW** | **713 MW** | **3.23%** |
+
+XGBoost reduced RMSE by **30.9% relative to the previous-day persistence baseline**.
+
+![Final model comparison](reports/figures/portfolio/01_final_model_comparison.png)
+
+Weather also added substantial incremental value during validation. Relative to an otherwise identical calendar-and-demand-history XGBoost model, adding regional weather features reduced validation RMSE by approximately **32.8%**.
+
+---
+
+## 2. Forecast performance deteriorated under hot, high-demand conditions
+
+Overall error hides important operating-state differences.
+
+XGBoost RMSE by regional temperature band:
+
+| Mean temperature | Test RMSE |
+|---|---:|
+| ≤ 0°C | 704 MW |
+| 0–8°C | 530 MW |
+| 8–14°C | **512 MW** |
+| 14–22°C | 763 MW |
+| ≥ 22°C | **1,116 MW** |
+
+The hottest hours had more than twice the RMSE of mild-temperature hours.
+
+![RMSE by temperature band](reports/figures/portfolio/02_rmse_by_temperature_band.png)
+
+A similar pattern appeared for demand level. During the **top 10% of demand hours**:
+
+- RMSE increased to approximately **1.17 GW**
+- MAE increased to approximately **1.00 GW**
+- **96.8%** of forecasts were below realized demand
+
+This suggests that the model's largest errors are concentrated in periods that are also operationally important.
+
+---
+
+# Does Forecast Error Explain Market Outcomes?
+
+At first glance, larger demand underforecasts appeared to coincide with:
+
+- higher gas generation,
+- higher gas share,
+- a more import-oriented system position,
+- and larger absolute LFDA adjustments.
+
+For example, the raw Spearman correlations were:
+
+| Relationship | Raw correlation |
+|---|---:|
+| Forecast deviation → Gas generation | 0.296 |
+| Forecast deviation → Gas share | 0.230 |
+| Forecast deviation → Actual net imports | 0.189 |
+| \|Forecast deviation\| → \|LFDA\| | 0.153 |
+
+However, these relationships changed substantially after accounting for:
+
+- realized electricity demand,
+- regional temperature,
+- hour of day,
+- day of week,
+- and month.
+
+| Relationship | Raw | Conditioned |
+|---|---:|---:|
+| Forecast deviation → Gas generation | 0.296 | **0.026** |
+| Forecast deviation → Gas share | 0.230 | **0.018** |
+| Forecast deviation → Actual net imports | 0.189 | **−0.038** |
+| Forecast deviation → Actual vs scheduled net imports | −0.089 | **−0.053** |
+| Forecast deviation → Signed LFDA | −0.012 | **−0.059** |
+| \|Forecast deviation\| → \|LFDA\| | 0.153 | **0.008** |
+
+![Raw vs conditioned market associations](reports/figures/portfolio/03_raw_vs_conditioned_market_associations.png)
+
+### Interpretation
+
+Large forecast errors tend to occur during the same difficult operating conditions in which gas output, intertie position, and LFDA may also become more extreme.
+
+Once those underlying conditions are accounted for, forecast deviation provides little additional explanatory signal.
+
+Therefore:
+
+> **Forecast error is better interpreted as a marker of challenging operating conditions than as an independent driver of market outcomes.**
+
+The conditioned analysis is descriptive rather than causal.
+
+---
+
+# From Forecast Diagnostics to an Operational Monitor
+
+Because forecast error alone is not an adequate stress measure, the project combines several transparent operational indicators instead of constructing a black-box risk score.
+
+Each hour is evaluated using five signals:
+
+| Signal | Rule |
+|---|---|
+| High demand | Demand ≥ analysis-period 90th percentile |
+| Large forecast miss | \|Forecast deviation\| > 1,000 MW |
+| Extreme temperature | Mean temperature ≤ 0°C or ≥ 22°C |
+| High gas reliance | Gas share ≥ analysis-period 90th percentile |
+| Large LFDA adjustment | \|LFDA\| ≥ analysis-period 90th percentile |
+
+The monitor counts how many signals are active during each hour.
+
+This is a **screening framework**, not a calibrated probability of system stress.
+
+Across 5,829 monitored hours:
+
+| Active signals | Hours |
+|---:|---:|
+| 0 | 3,202 |
+| 1 | 1,504 |
+| 2 | 647 |
+| 3 | 306 |
+| 4 | 139 |
+| 5 | 31 |
+
+Only about **0.5% of monitored hours** activated all five signals simultaneously.
+
+![Market stress monitor](reports/figures/portfolio/04_market_stress_monitor_top_dates.png)
+
+The highest-signal dates were concentrated mainly in summer, but the monitor also surfaced winter periods, suggesting it is not simply acting as a temperature detector.
+
+---
+
+# Case Study: June 24, 2025
+
+One of the clearest high-signal operating periods occurred on **June 24, 2025**.
+
+During the afternoon:
+
+- realized Ontario demand exceeded **24 GW**,
+- demand was underforecast by more than **1 GW for several consecutive hours**,
+- the largest underforecast reached approximately **2.63 GW**,
+- gas share rose to approximately **32%** of reported core generation,
+- Ontario shifted from its earlier net-export position into several net-import hours,
+- and LFDA reached **$105.65/MWh** at Hour Ending 16.
+
+![June 24 operational case study](reports/figures/portfolio/05_operational_case_study_2025_06_24.png)
+
+This episode illustrates the purpose of the monitor: bringing forecast diagnostics and market conditions into a single operational view.
+
+The co-occurrence of these conditions is descriptive and does **not** imply that the forecast error caused the observed generation, intertie, or LFDA outcomes.
+
+---
+
+# Forecasting Methodology
+
+## Forecast objective
+
+The demand model predicts Ontario hourly demand **24 hours ahead**.
+
+The forecasting contract is:
+
+```text
+Target:
+Ontario demand at hour t
+
+Known at forecast origin:
+- calendar information
+- demand history through t − 24h
+- target-hour weather
+
+Unknown:
+- demand after t − 24h
+- target demand
 ```
 
-## Integrate with your tools
+Observed weather is used as a proxy for a **perfectly accurate day-ahead weather forecast**.
 
-* [Set up project integrations](https://gitlab.com/April.Wu/ontario-electricity-market-monitor/-/settings/integrations)
+Therefore, reported model performance is conditional on accurate weather information and does not include weather-forecast uncertainty.
 
-## Collaborate with your team
+---
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Data split
 
-## Test and Deploy
+The project uses chronological splits only.
 
-Use the built-in continuous integration in GitLab.
+```text
+2018–2023   Training
+2024        Validation
+2025        Held-out test
+2026        Live / demonstration period
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+No random train-test split is used.
 
-***
+Model specifications and XGBoost tuning were selected using the training and validation periods. The frozen specification was then refit on 2018–2024 and evaluated on 2025.
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# Demand Features
 
-## Suggestions for a good README
+The final XGBoost model uses a compact set of 17 predictors.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### Calendar features
 
-## Name
-Choose a self-explaining name for your project.
+- hour-of-day sine / cosine
+- day-of-week sine / cosine
+- weekend indicator
+- day-of-year sine / cosine
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Demand-history features
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+- 24-hour lag
+- 48-hour lag
+- 72-hour lag
+- 168-hour lag
+- 24-hour rolling mean
+- 24-hour rolling standard deviation
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+All lag features are constructed using exact hourly timestamps to prevent leakage.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### Weather features
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Weather is summarized as an unweighted mean across four representative Ontario regional stations:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- Toronto
+- London
+- Sudbury
+- Thunder Bay
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Final weather predictors:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+- mean temperature
+- squared temperature
+- mean dewpoint
+- mean relative humidity
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+The squared temperature term allows the model to represent the nonlinear relationship between temperature and electricity demand.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+---
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+# Models
 
-## License
-For open source projects, say how it is licensed.
+Three forecasting approaches are compared.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Naive-24h
+
+Uses demand from the same hour on the previous day.
+
+This serves as the primary operational baseline.
+
+---
+
+## SARIMAX
+
+A fixed:
+
+```text
+SARIMAX(1,0,1) × (1,0,0,24)
+```
+
+model is used with calendar and weather exogenous variables.
+
+For validation and test evaluation:
+
+- forecasts are produced in rolling 24-hour blocks,
+- model parameters are not refit every day,
+- realized demand updates the state after each forecast window.
+
+---
+
+## XGBoost
+
+The final frozen specification is:
+
+```python
+{
+    "max_depth": 6,
+    "learning_rate": 0.05,
+    "n_estimators": 500,
+    "min_child_weight": 10,
+    "subsample": 0.9,
+    "colsample_bytree": 0.9,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "random_state": 42
+}
+```
+
+A small predefined validation search was used instead of an extensive hyperparameter grid.
+
+The improvement from tuning was modest; most of the performance gain came from feature design and weather information rather than aggressive hyperparameter optimization.
+
+---
+
+# Market Monitoring Data
+
+The market-monitoring layer joins the held-out XGBoost forecast results to three additional hourly datasets.
+
+## LFDA
+
+Load Forecast Deviation Adjustment is retained in:
+
+```text
+lfda_cad_per_mwh
+```
+
+The analysis window begins on **2025-05-03**, when LFDA observations become available in the source data.
+
+LFDA is unavailable for 24 hours on:
+
+```text
+2025-05-22
+```
+
+Those values remain missing and are never replaced with zero.
+
+---
+
+## Generation by fuel
+
+Core reported generation categories include:
+
+```text
+NUCLEAR
+GAS
+HYDRO
+WIND
+SOLAR
+BIOFUEL
+```
+
+`OTHER` is excluded from the primary generation denominator because its availability is inconsistent across the year.
+
+The derived metric:
+
+```text
+gas_share_core_pct
+```
+
+represents gas output as a percentage of the six retained generation categories.
+
+These values represent reported generation in the source dataset and should not be interpreted as total Ontario generation.
+
+---
+
+## Intertie flows
+
+The project retains:
+
+```text
+scheduled_import_mw
+scheduled_export_mw
+scheduled_net_import_mw
+actual_net_import_mw
+```
+
+For derived variables:
+
+```text
+actual_net_import_mw > 0
+```
+
+means Ontario is a net importer, while negative values indicate net exports.
+
+---
+
+# Data Engineering
+
+## IESO market time
+
+IESO Hour Ending data are normalized using a fixed UTC−5 market clock.
+
+For example:
+
+```text
+Hour Ending 1
+00:00–01:00 EST
+→ interval ends at 06:00 UTC
+```
+
+Demand, weather, generation, LFDA, intertie, and forecast records are joined using exact UTC timestamps.
+
+---
+
+## Weather preprocessing
+
+Hourly weather data are downloaded from Environment and Climate Change Canada.
+
+Only internal gaps of three hours or less are linearly interpolated.
+
+Longer gaps remain missing.
+
+Imputation indicators are retained in the upstream weather dataset for auditability.
+
+Precipitation is excluded because it is unavailable in the selected hourly station feeds.
+
+---
+
+## Known demand gap
+
+The historical IESO demand source contains one missing hourly observation:
+
+```text
+2025-05-01 Hour Ending 1
+```
+
+The missing timestamp is retained explicitly rather than silently imputed.
+
+Timestamp-based lag engineering propagates the resulting missing history correctly into affected model rows.
+
+---
+
+# Repository Structure
+
+```text
+ontario-electricity-market-monitor/
+│
+├── config/
+│   ├── data_sources.yaml
+│   └── project_config.yaml
+│
+├── data/
+│   ├── raw/
+│   │   ├── ieso/
+│   │   │   ├── demand/
+│   │   │   └── market/
+│   │   │       ├── lfda/
+│   │   │       ├── generation/
+│   │   │       └── intertie/
+│   │   └── weather/
+│   │       └── observed/
+│   │
+│   ├── interim/
+│   │   ├── demand_hourly.parquet
+│   │   ├── weather_hourly.parquet
+│   │   ├── lfda_hourly.parquet
+│   │   ├── generation_by_fuel_hourly.parquet
+│   │   └── intertie_hourly.parquet
+│   │
+│   └── processed/
+│       ├── demand_weather_hourly.parquet
+│       ├── demand_model_dataset.parquet
+│       ├── demand_model_ready.parquet
+│       ├── market_monitor_hourly.parquet
+│       └── market_stress_monitor_hourly.parquet
+│
+├── notebooks/
+│   ├── 01_data_audit.ipynb
+│   ├── 02_weather_audit.ipynb
+│   └── 03_market_source_audit.ipynb
+│
+├── reports/
+│   ├── figures/
+│   │   └── portfolio/
+│   ├── market_analysis/
+│   └── model_results/
+│
+├── src/
+│   └── ontario_market/
+│       ├── ingestion/
+│       ├── preprocessing/
+│       ├── features/
+│       ├── modeling/
+│       ├── evaluation/
+│       ├── analysis/
+│       └── reporting/
+│
+├── tests/
+├── pyproject.toml
+└── README.md
+```
+
+---
+
+# Reproducing the Project
+
+## 1. Create the environment
+
+Windows PowerShell:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+If PowerShell prevents environment activation:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+---
+
+## 2. Run tests
+
+```powershell
+pytest
+```
+
+---
+
+## 3. Generate portfolio figures
+
+```powershell
+python -m ontario_market.reporting.portfolio_figures
+```
+
+Outputs are written to:
+
+```text
+reports/figures/portfolio/
+```
+
+---
+
+# Technical Stack
+
+```text
+Python
+pandas
+NumPy
+scikit-learn
+XGBoost
+statsmodels
+Matplotlib
+PyArrow
+pytest
+```
+
+---
+
+# Analytical Boundaries
+
+This project intentionally avoids several common forms of over-interpretation.
+
+### Forecast deviation is not the IESO official load-forecast error
+
+The forecast deviation used here is:
+
+```text
+actual Ontario demand
+−
+this project's XGBoost prediction
+```
+
+It should not be interpreted as an IESO operational forecasting error.
+
+### Market associations are not causal effects
+
+The relationships between forecast deviations, generation, LFDA, and intertie flows are descriptive.
+
+The conditioned analysis is used to distinguish simple co-movement from relationships that remain after accounting for major operating-state variables. It is not a causal identification strategy.
+
+### Weather performance is conditional on a simplifying assumption
+
+Observed weather is used as a proxy for a perfectly accurate day-ahead weather forecast.
+
+A production forecasting system would need archived or live weather forecasts and would therefore include additional weather-forecast uncertainty.
+
+### The operational monitor is not an official stress index
+
+The five-signal monitor is a transparent rule-based screening framework designed to surface periods for further investigation.
+
+It is not calibrated to represent probability of reliability events, scarcity, or system emergency.
+
+---
+
+# What This Project Demonstrates
+
+This project is designed to demonstrate more than model fitting.
+
+It combines:
+
+- time-series-aware data engineering,
+- leakage-safe forecasting,
+- weather-sensitive feature engineering,
+- model benchmarking,
+- held-out error diagnostics,
+- market-data integration,
+- careful interpretation of observational relationships,
+- and translation of analytical results into an operational monitoring framework.
+
+The central takeaway is:
+
+> **Forecasting tells us what demand is expected to look like.  
+> Diagnostics tell us when that expectation becomes unreliable.  
+> Monitoring brings those forecast risks together with the operating conditions that deserve attention.**
+
+---
+
+## Disclaimer
+
+This is an independent portfolio project built from publicly available data.
+
+It is not an official IESO product, forecast, market monitor, settlement tool, or reliability assessment.

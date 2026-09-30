@@ -83,3 +83,30 @@ def test_hour_ending_1(tmp_path):
     )
 
     assert row["interval_end_utc"] == expected
+
+def test_known_2025_market_renewal_gap_passes(tmp_path):
+
+    rows = [
+        "Date,Hour,Market Demand,Ontario Demand"
+    ]
+
+    # HE1 intentionally missing
+    for hour in range(2, 25):
+        rows.append(
+            f"2025-05-01,{hour},20000,18000"
+        )
+
+    path = tmp_path / "PUB_Demand_2025.csv"
+    path.write_text("\n".join(rows))
+
+    df = parse_demand_csv(
+        path,
+        source_year=2025,
+    )
+
+    assert len(df) == 23
+
+    validate_demand(
+        df,
+        allow_partial_last_day=False,
+    )

@@ -1,0 +1,7 @@
+relationship,n,raw_spearman,conditioned_spearman
+forecast_deviation -> generation_gas_mwh,5829,0.2960247400786022,0.026323593591714694
+forecast_deviation -> gas_share_core_pct,5829,0.22959014360941896,0.018372407088485115
+forecast_deviation -> actual_net_import_mw,5829,0.1885703541252246,-0.038072042077650484
+forecast_deviation -> actual_minus_scheduled_net_import_mw,5829,-0.08905257247182755,-0.053166557228770395
+forecast_deviation -> lfda_cad_per_mwh,5805,-0.01160194046049682,-0.05921236749307772
+|forecast_deviation| -> |LFDA|,5805,0.1530146104906095,0.008331839460325364

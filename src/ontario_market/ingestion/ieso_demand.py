@@ -24,6 +24,15 @@ EXPECTED_COLUMNS = {
     "Ontario Demand",
 }
 
+KNOWN_INCOMPLETE_DAYS = {
+    pd.Timestamp("2025-05-01"): {
+        "missing_hour_endings": {1},
+        "reason": (
+            "Known source-data gap coinciding with the "
+            "IESO Market Renewal transition."
+        ),
+    }
+}
 
 def create_session() -> requests.Session:
     """Create a requests session with retry logic."""
@@ -219,6 +228,7 @@ def parse_demand_csv(
             f"{path.name}: Hour must be between 1 and 24."
         )
 
+
     # --------------------------------------------------
     # IESO Hour Ending convention
     #
@@ -311,31 +321,68 @@ def validate_demand(
 
     bad_days = daily_counts[daily_counts != 24]
 
-    if len(bad_days):
+    unexpected_days = {}
 
-        if allow_partial_last_day:
-            last_date = daily_counts.index.max()
+    last_date = daily_counts.index.max()
 
-            unacceptable = bad_days[
-                bad_days.index != last_date
+    for date, count in bad_days.items():
+
+        # ---------------------------------------------
+        # Known historical source exceptions
+        # ---------------------------------------------
+        known_exception = KNOWN_INCOMPLETE_DAYS.get(date)
+
+        if known_exception is not None:
+
+            day_rows = df.loc[
+                df["market_date"] == date,
+                "hour_ending_est",
             ]
 
-            last_day_ok = (
-                bad_days.index.max() == last_date
-                and daily_counts.loc[last_date] < 24
-            )
+            observed_hours = set(day_rows.tolist())
+            expected_hours = set(range(1, 25))
 
-            if len(unacceptable) or not last_day_ok:
-                raise ValueError(
-                    "Unexpected number of hourly records:\n"
-                    f"{bad_days}"
+            missing_hours = expected_hours - observed_hours
+
+            expected_missing = known_exception[
+                "missing_hour_endings"
+            ]
+
+            if missing_hours == expected_missing:
+                print(
+                    f"[known gap] {date.date()}: "
+                    f"missing HE {sorted(missing_hours)} — "
+                    f"{known_exception['reason']}"
                 )
+                continue
 
-        else:
-            raise ValueError(
-                "Expected exactly 24 records per market date:\n"
-                f"{bad_days}"
+        # ---------------------------------------------
+        # Current/live file may contain a partial day
+        # ---------------------------------------------
+        if (
+            allow_partial_last_day
+            and date == last_date
+            and count < 24
+        ):
+            print(
+                f"[partial day] {date.date()}: "
+                f"{count}/24 hourly records currently available."
             )
+            continue
+
+        # ---------------------------------------------
+        # Any other incomplete day is unexpected
+        # ---------------------------------------------
+        unexpected_days[date] = count
+
+    if unexpected_days:
+        raise ValueError(
+            "Unexpected number of hourly records:\n"
+            + "\n".join(
+                f"{date.date()}: {count}"
+                for date, count in unexpected_days.items()
+            )
+        )
 
     if not df["interval_end_utc"].is_monotonic_increasing:
         raise ValueError(

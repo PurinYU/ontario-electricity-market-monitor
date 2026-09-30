@@ -40,12 +40,36 @@ ieso:
 
 weather:
 
+
   observed:
     provider: "Environment and Climate Change Canada"
+    source: "Historical Climate Data"
     frequency: "hourly"
     start_year: 2018
     end_year: 2026
     raw_path: "data/raw/weather/observed"
+
+    stations:
+
+      toronto:
+        station_name: "TORONTO INTL A"
+        station_id: 51459
+        region: "Southeast"
+
+      london:
+        station_name: "LONDON A"
+        station_id: 50093
+        region: "Southwest"
+
+      sudbury:
+        station_name: "SUDBURY A"
+        station_id: 50840
+        region: "Northeast"
+
+      thunder_bay:
+        station_name: "THUNDER BAY A"
+        station_id: 50132
+        region: "Northwest"
 
   forecast:
     provider: null

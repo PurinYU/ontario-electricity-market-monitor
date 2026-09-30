@@ -1,0 +1,2 @@
+model,split,n,mae_mw,rmse_mw,mape_pct,mae_skill_vs_naive24_pct,rmse_skill_vs_naive24_pct
+XGBoost-Final,test,8732,550.7178247707784,712.7958989990875,3.2251417362878154,27.460771236725716,30.903848487874413

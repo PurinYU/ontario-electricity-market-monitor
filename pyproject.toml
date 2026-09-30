@@ -7,12 +7,15 @@ dependencies = [
     "pandas>=2.2",
     "requests>=2.32",
     "pyarrow>=17.0",
+    "matplotlib>=3.9",
+    "PyYAML>=6.0",
+    "xgboost>=3.0",
+    "scikit-learn>=1.6",
+    "statsmodels>=0.14",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0"
+    "pytest>=8.0",
+    "ipykernel>=6.0",
 ]
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
