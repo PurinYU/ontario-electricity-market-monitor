@@ -41,7 +41,30 @@ Transparent Operational Monitor
 ```
 
 ---
+---
 
+# What This Project Demonstrates
+
+This project is designed to demonstrate more than model fitting.
+
+It combines:
+
+- time-series-aware data engineering,
+- leakage-safe forecasting,
+- weather-sensitive feature engineering,
+- model benchmarking,
+- held-out error diagnostics,
+- market-data integration,
+- careful interpretation of observational relationships,
+- and translation of analytical results into an operational monitoring framework.
+
+The central takeaway is:
+
+> **Forecasting tells us what demand is expected to look like.  
+> Diagnostics tell us when that expectation becomes unreliable.  
+> Monitoring brings those forecast risks together with the operating conditions that deserve attention.**
+
+---
 # Key Findings
 
 ## 1. Weather-aware XGBoost produced the strongest held-out forecast
@@ -614,28 +637,6 @@ The five-signal monitor is a transparent rule-based screening framework designed
 
 It is not calibrated to represent probability of reliability events, scarcity, or system emergency.
 
----
-
-# What This Project Demonstrates
-
-This project is designed to demonstrate more than model fitting.
-
-It combines:
-
-- time-series-aware data engineering,
-- leakage-safe forecasting,
-- weather-sensitive feature engineering,
-- model benchmarking,
-- held-out error diagnostics,
-- market-data integration,
-- careful interpretation of observational relationships,
-- and translation of analytical results into an operational monitoring framework.
-
-The central takeaway is:
-
-> **Forecasting tells us what demand is expected to look like.  
-> Diagnostics tell us when that expectation becomes unreliable.  
-> Monitoring brings those forecast risks together with the operating conditions that deserve attention.**
 
 ---
 
